@@ -1,0 +1,6 @@
+{
+  "name": "WearWise AI",
+  "description": "Your personal AI fashion stylist that organizes your wardrobe from camera or gallery photos and creates stylish daily and occasion outfits using only items you own.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

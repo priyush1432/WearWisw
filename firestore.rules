@@ -1,0 +1,211 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 80)) &&
+             (!('preferredStyle' in data) || (data.preferredStyle is string && data.preferredStyle.size() <= 40)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(category) {
+      return category in [
+        'SHIRTS',
+        'T_SHIRTS',
+        'JEANS',
+        'TROUSERS',
+        'SHOES',
+        'WATCHES',
+        'SUNGLASSES',
+        'BELTS',
+        'JACKETS'
+      ];
+    }
+
+    function isValidSeason(season) {
+      return season in ['ALL_SEASON', 'SUMMER', 'WINTER', 'MONSOON'];
+    }
+
+    function isValidOccasion(occasion) {
+      return occasion in ['DAILY', 'OFFICE', 'COLLEGE', 'PARTY', 'WEDDING', 'DATE', 'TRAVEL', 'CASUAL'];
+    }
+
+    function isValidOutfitSource(source) {
+      return source in ['TODAY', 'SURPRISE', 'OCCASION', 'STYLIST'];
+    }
+
+    function isValidWardrobeItem(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             isValidCategory(data.category) &&
+             data.color is string && data.color.size() >= 1 && data.color.size() <= 40 &&
+             data.style is string && data.style.size() >= 1 && data.style.size() <= 40 &&
+             isValidSeason(data.season) &&
+             data.occasions is list && data.occasions.size() <= 7 &&
+             (data.occasions.size() == 0 || data.occasions[0] is string) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+             (!('localPhotoPath' in data) || (data.localPhotoPath is string && data.localPhotoPath.size() <= 300)) &&
+             (!('thumbnailBase64' in data) || (data.thumbnailBase64 is string && data.thumbnailBase64.size() <= 40000)) &&
+             data.wearCount is int && data.wearCount >= 0 && data.wearCount <= 100000 &&
+             data.favorite is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOutfitRecommendation(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             isValidOccasion(data.occasion) &&
+             isValidOutfitSource(data.source) &&
+             data.itemIds is list && data.itemIds.size() >= 1 && data.itemIds.size() <= 12 &&
+             data.itemIds[0] is string &&
+             data.comboSignature is string && data.comboSignature.size() >= 1 && data.comboSignature.size() <= 500 &&
+             data.stylingNote is string && data.stylingNote.size() >= 1 && data.stylingNote.size() <= 600 &&
+             (!('colorHarmony' in data) || (data.colorHarmony is string && data.colorHarmony.size() <= 160)) &&
+             (!('weatherTip' in data) || (data.weatherTip is string && data.weatherTip.size() <= 200)) &&
+             (!('weatherSummary' in data) || (data.weatherSummary is string && data.weatherSummary.size() <= 120)) &&
+             (!('vibe' in data) || (data.vibe is string && data.vibe.size() <= 60)) &&
+             data.confidenceScore is int && data.confidenceScore >= 0 && data.confidenceScore <= 100 &&
+             data.favorite is bool &&
+             data.worn is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'city', 'preferredStyle', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'city', 'preferredStyle', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Wardrobe items strictly private to owner
+      match /wardrobe/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'category', 'color', 'style',
+                           'season', 'occasions', 'wearCount', 'favorite',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'category', 'color', 'style',
+                           'season', 'occasions', 'description', 'localPhotoPath',
+                           'thumbnailBase64', 'wearCount', 'favorite',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWardrobeItem(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidWardrobeItem(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'category', 'color', 'style', 'season',
+                             'occasions', 'description', 'localPhotoPath',
+                             'thumbnailBase64', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'favorite', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'wearCount', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // AI Outfit recommendations, favorites, and history strictly private to owner
+      match /outfits/{outfitId} {
+        allow get: if isOwner(userId) && isValidId(outfitId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(outfitId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'occasion', 'source', 'itemIds',
+                           'comboSignature', 'stylingNote', 'confidenceScore',
+                           'favorite', 'worn', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'occasion', 'source', 'itemIds',
+                           'comboSignature', 'stylingNote', 'colorHarmony',
+                           'weatherTip', 'weatherSummary', 'vibe',
+                           'confidenceScore', 'favorite', 'worn',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidOutfitRecommendation(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidOutfitRecommendation(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(outfitId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['worn', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'worn', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(outfitId);
+      }
+    }
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user styling preferences and weather city.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "city": {
+          "type": "string",
+          "description": "Saved city name for weather-aware outfit styling."
+        },
+        "preferredStyle": {
+          "type": "string",
+          "description": "User aesthetic preference such as Minimal, Classic, or Streetwear."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "WardrobeItem": {
+      "title": "Wardrobe Item",
+      "description": "A single garment, pair of shoes, or accessory owned by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Item display title identified by AI or edited by user."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["SHIRTS", "T_SHIRTS", "JEANS", "TROUSERS", "SHOES", "WATCHES", "SUNGLASSES", "BELTS", "JACKETS"],
+          "description": "Wardrobe category."
+        },
+        "color": {
+          "type": "string",
+          "description": "Primary color label."
+        },
+        "style": {
+          "type": "string",
+          "description": "Style descriptor such as Minimal, Formal, Smart Casual, or Streetwear."
+        },
+        "season": {
+          "type": "string",
+          "enum": ["ALL_SEASON", "SUMMER", "WINTER", "MONSOON"],
+          "description": "Best suited season."
+        },
+        "occasions": {
+          "type": "array",
+          "description": "List of suitable occasion enum strings (max 7)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Short AI styling description."
+        },
+        "localPhotoPath": {
+          "type": "string",
+          "description": "App-private absolute path to full-resolution compressed JPEG on device."
+        },
+        "thumbnailBase64": {
+          "type": "string",
+          "description": "Compact base64 JPEG thumbnail for cross-device private cloud preview."
+        },
+        "wearCount": {
+          "type": "integer",
+          "description": "Number of times worn."
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether the item is starred as a favorite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "category", "color", "style", "season", "occasions", "wearCount", "favorite", "createdAt", "updatedAt"]
+    },
+    "OutfitRecommendation": {
+      "title": "Outfit Recommendation",
+      "description": "An AI-generated outfit composed exclusively of items owned by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Editorial title for the outfit."
+        },
+        "occasion": {
+          "type": "string",
+          "enum": ["DAILY", "OFFICE", "COLLEGE", "PARTY", "WEDDING", "DATE", "TRAVEL", "CASUAL"],
+          "description": "Target occasion."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["TODAY", "SURPRISE", "OCCASION", "STYLIST"],
+          "description": "Which feature generated this outfit."
+        },
+        "itemIds": {
+          "type": "array",
+          "description": "Document IDs of WardrobeItem records included in this outfit."
+        },
+        "comboSignature": {
+          "type": "string",
+          "description": "Deterministic sorted key of itemIds used to prevent Surprise Me repeats."
+        },
+        "stylingNote": {
+          "type": "string",
+          "description": "AI stylist reasoning and styling advice."
+        },
+        "colorHarmony": {
+          "type": "string",
+          "description": "Color pairing explanation."
+        },
+        "weatherTip": {
+          "type": "string",
+          "description": "Weather-aware adjustment note."
+        },
+        "weatherSummary": {
+          "type": "string",
+          "description": "Weather snapshot when generated."
+        },
+        "vibe": {
+          "type": "string",
+          "description": "Style direction seed used for generation."
+        },
+        "confidenceScore": {
+          "type": "integer",
+          "description": "Style cohesion score 0-100."
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether saved to Favorites."
+        },
+        "worn": {
+          "type": "boolean",
+          "description": "Whether user logged wearing this outfit."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "occasion", "source", "itemIds", "comboSignature", "stylingNote", "confidenceScore", "favorite", "worn", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profile and style preferences."
+    },
+    "/users/{userId}/wardrobe/{itemId}": {
+      "schema": { "$ref": "WardrobeItem" },
+      "description": "Private user wardrobe items organized by category."
+    },
+    "/users/{userId}/outfits/{outfitId}": {
+      "schema": { "$ref": "OutfitRecommendation" },
+      "description": "Private AI outfit recommendations, favorites, and history."
+    }
+  }
+}
